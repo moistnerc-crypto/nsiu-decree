@@ -2,20 +2,29 @@
 
 import uuid
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Optional
 
 from pydantic import BaseModel, EmailStr, Field
 
-Rank = Literal["emperor", "king", "prince", "disciple", "geeker", "jester", "it"]
+# Ranks are dynamic (stored in `ranks`); "it" is the special off-ladder role.
+IT_RANK = "it"
 
-# Bottom → top. "it" sits outside the ladder.
-LADDER: list[str] = ["jester", "geeker", "disciple", "prince", "king", "emperor"]
+
+class RankDef(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    key: str
+    label: str
+    plural: str
+    abbr: str
+    title: str
+    duties: str
+    order: int  # higher = closer to the throne
 
 
 class Member(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
-    rank: Rank
+    rank: str
     title: str
     duties: str
     loyalty_status: str
@@ -48,3 +57,27 @@ class ResignationIn(BaseModel):
 
 class OkOut(BaseModel):
     ok: bool
+
+
+# --- High Council Chancellery ---
+class CodeIn(BaseModel):
+    code: str
+
+
+class RankCreateIn(BaseModel):
+    code: str
+    label: str = Field(min_length=1, max_length=40)
+    plural: str = Field(default="", max_length=60)
+    abbr: str = Field(default="", max_length=6)
+    title: str = Field(default="", max_length=80)
+    duties: str = Field(default="", max_length=400)
+    position: int = Field(default=0, ge=0)  # index in the top-first list
+
+
+class RankUpdateIn(BaseModel):
+    code: str
+    label: Optional[str] = Field(default=None, min_length=1, max_length=40)
+    plural: Optional[str] = Field(default=None, max_length=60)
+    abbr: Optional[str] = Field(default=None, max_length=6)
+    title: Optional[str] = Field(default=None, max_length=80)
+    duties: Optional[str] = Field(default=None, max_length=400)

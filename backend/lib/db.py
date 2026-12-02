@@ -25,6 +25,10 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("rank", ASCENDING)], name="rank"),
         IndexModel([("joined_at", ASCENDING)], name="joined_at"),
     ],
+    "ranks": [
+        IndexModel([("key", ASCENDING)], name="key", unique=True),
+        IndexModel([("order", ASCENDING)], name="order"),
+    ],
     "court_state": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
 }
 

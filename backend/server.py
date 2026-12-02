@@ -18,6 +18,7 @@ load_dotenv(ROOT_DIR / '.env')
 # MongoDB connection
 from lib.db import client, db, ensure_indexes
 from routers.court import router as court_router, seed_court
+from routers.council import router as council_router
 
 
 # Startup runs before the yield, shutdown after it. Add your own setup/teardown here.
@@ -66,6 +67,7 @@ async def get_status_checks():
     return [StatusCheck(**status_check) for status_check in status_checks]
 
 api_router.include_router(court_router)
+api_router.include_router(council_router)
 
 # Include the router in the main app
 app.include_router(api_router)

@@ -1,6 +1,6 @@
 import { Lock, ShieldAlert } from "lucide-react";
 import Reveal, { SectionLabel } from "@/components/Reveal";
-import { LADDER, RANK_META, useCourtState, useMembers, type Member, type Rank } from "@/lib/court";
+import { EMPEROR, IT_RANK, rankInfo, useCourtState, useMembers, useRanks, type Member, type RankDef } from "@/lib/court";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -40,24 +40,34 @@ function MemberCard({ m, onSelect, large }: { m: Member; onSelect: (m: Member) =
   );
 }
 
-function TierRow({ rank, members, onSelect, resigned }: { rank: Rank; members: Member[]; onSelect: (m: Member) => void; resigned: boolean }) {
-  const meta = RANK_META[rank];
-  const shown = rank === "jester" ? members.slice(0, JESTER_LIMIT) : members;
+interface TierProps {
+  rank: RankDef;
+  ranks: RankDef[];
+  isTop: boolean;
+  isBottom: boolean;
+  members: Member[];
+  onSelect: (m: Member) => void;
+  resigned: boolean;
+}
+
+function TierRow({ rank, ranks, isTop, isBottom, members, onSelect, resigned }: TierProps) {
+  const meta = rankInfo(ranks, rank.key);
+  const shown = isBottom ? members.slice(0, JESTER_LIMIT) : members;
   return (
-    <div className="relative grid gap-6 py-10 md:grid-cols-[180px_1fr]" data-testid={`tier-${rank}`}>
+    <div className="relative grid gap-6 py-10 md:grid-cols-[180px_1fr]" data-testid={`tier-${rank.key}`}>
       <div className="relative md:pt-4">
         <span className="absolute -left-[5px] top-6 hidden h-[9px] w-[9px] rotate-45 border border-gold bg-obsidian md:block" />
         <div className="md:pl-8">
           <p className="font-heading text-4xl font-light text-gold/80">{meta.numeral}</p>
-          <p className="mono-code mt-2 text-[10px] text-ivory">{meta.plural}</p>
+          <p className="mono-code mt-2 text-[10px] text-ivory" data-testid={`tier-label-${rank.key}`}>{meta.plural}</p>
           <p className="mono-code mt-1 text-[9px] text-platinum">{meta.code}</p>
         </div>
       </div>
       <div>
-        {rank === "jester" ? (
+        {isBottom && !isTop ? (
           members.length === 0 ? (
-            <p className="font-heading text-xl italic text-platinum" data-testid="tier-jester-empty">
-              The benches await their first Jester. Perhaps it is you.
+            <p className="font-heading text-xl italic text-platinum" data-testid="tier-bottom-empty">
+              The benches await their first {rank.label}. Perhaps it is you.
             </p>
           ) : (
             <div className="flex flex-wrap gap-3">
@@ -80,18 +90,18 @@ function TierRow({ rank, members, onSelect, resigned }: { rank: Rank; members: M
             </div>
           )
         ) : members.length === 0 ? (
-          <div className="border border-dashed border-gold/25 p-6" data-testid={`tier-${rank}-vacant`}>
+          <div className="border border-dashed border-gold/25 p-6" data-testid={`tier-${rank.key}-vacant`}>
             <p className="font-heading text-2xl italic text-platinum">
-              {rank === "emperor" ? "The Imperial Throne stands vacant." : "This office is presently vacant."}
+              {isTop ? "The Throne stands vacant." : "This office is presently vacant."}
             </p>
-            {rank === "emperor" && resigned && (
+            {rank.key === EMPEROR && resigned && (
               <p className="mono-code mt-2 text-[9px] text-gold">Voluntary Resignation on record</p>
             )}
           </div>
         ) : (
           <div className="flex flex-wrap gap-5">
             {members.map((m) => (
-              <MemberCard key={m.id} m={m} onSelect={onSelect} large={rank === "emperor"} />
+              <MemberCard key={m.id} m={m} onSelect={onSelect} large={isTop} />
             ))}
           </div>
         )}
@@ -143,8 +153,10 @@ function ClassifiedBox({ it, onSelect }: { it: Member[]; onSelect: (m: Member) =
 export default function Hierarchy({ onSelect }: Props) {
   const { data, isError, isPending } = useMembers();
   const { data: state } = useCourtState();
+  const { data: rankData, isError: ranksError } = useRanks();
   const members = !isError && data ? data : [];
-  const byRank = (r: Rank) => members.filter((m) => m.rank === r);
+  const ranks = !ranksError && rankData ? rankData : [];
+  const byRank = (key: string) => members.filter((m) => m.rank === key);
 
   return (
     <section id="hierarchy" className="relative scroll-mt-20 border-t border-gold/15 py-32 lg:py-44" data-testid="hierarchy-section">
@@ -173,15 +185,23 @@ export default function Hierarchy({ onSelect }: Props) {
             )}
             {!isPending &&
               !isError &&
-              LADDER.map((r, i) => (
-                <Reveal key={r} delay={i * 0.05}>
-                  <TierRow rank={r} members={byRank(r)} onSelect={onSelect} resigned={!!state?.emperor_resigned} />
+              ranks.map((r, i) => (
+                <Reveal key={r.key} delay={i * 0.05}>
+                  <TierRow
+                    rank={r}
+                    ranks={ranks}
+                    isTop={i === 0}
+                    isBottom={i === ranks.length - 1}
+                    members={byRank(r.key)}
+                    onSelect={onSelect}
+                    resigned={!!state?.emperor_resigned}
+                  />
                 </Reveal>
               ))}
           </div>
           <Reveal delay={0.2}>
             <div className="lg:sticky lg:top-28">
-              <ClassifiedBox it={byRank("it")} onSelect={onSelect} />
+              <ClassifiedBox it={byRank(IT_RANK)} onSelect={onSelect} />
             </div>
           </Reveal>
         </div>

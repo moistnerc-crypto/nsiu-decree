@@ -1,7 +1,7 @@
 import { Lock, Terminal } from "lucide-react";
 import Crest from "@/components/Crest";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { RANK_META, formatDate, type Member } from "@/lib/court";
+import { IT_RANK, formatDate, rankInfo, useRanks, type Member } from "@/lib/court";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -10,7 +10,8 @@ interface Props {
 }
 
 export default function DossierDialog({ member, onClose }: Props) {
-  const isIT = member?.rank === "it";
+  const isIT = member?.rank === IT_RANK;
+  const { data: ranks } = useRanks();
   return (
     <Dialog open={!!member} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -34,7 +35,7 @@ export default function DossierDialog({ member, onClose }: Props) {
               {!isIT && <Crest detailed={false} className="pointer-events-none absolute -right-10 -top-6 h-48 w-48 opacity-[0.07]" />}
               {isIT && <Terminal className="pointer-events-none absolute right-8 top-8 h-20 w-20 text-[#00FF66]/10" />}
               <p className={cn("mono-code text-[11px]", isIT ? "text-[#FFB000]" : "text-gold")} data-testid="dossier-rank-code">
-                {RANK_META[member.rank].code}
+                {rankInfo(ranks ?? [], member.rank).code} · {rankInfo(ranks ?? [], member.rank).label}
               </p>
               <DialogTitle
                 className={cn("mt-4 font-heading text-5xl font-light leading-none tracking-tight", isIT ? "font-mono text-3xl text-[#00FF66]" : "text-ivory")}

@@ -7,9 +7,11 @@ import Crest from "@/components/Crest";
 import { Input } from "@/components/ui/input";
 import { apiPost } from "@/lib/api";
 import {
-  LADDER,
-  RANK_META,
+  IT_RANK,
   errorMessage,
+  rankIndex,
+  rankInfo,
+  useRanks,
   useCourtState,
   useMembers,
   type CourtState,
@@ -19,7 +21,6 @@ import {
 import { cn } from "@/lib/utils";
 
 const KEY = "nsiu-admin-pass";
-const ORDER = [...LADDER, "it"];
 
 function Gate({ onUnlock }: { onUnlock: (p: string) => void }) {
   const [pw, setPw] = useState("");
@@ -114,8 +115,10 @@ function Dashboard({ password, onLock }: { password: string; onLock: () => void 
   const qc = useQueryClient();
   const { data, isError, isPending } = useMembers();
   const { data: state } = useCourtState();
+  const { data: rankData } = useRanks();
+  const ranks = rankData ?? [];
   const resigned = !!state?.emperor_resigned;
-  const members = (!isError && data ? data : []).slice().sort((a, b) => ORDER.indexOf(a.rank) - ORDER.indexOf(b.rank));
+  const members = (!isError && data ? data : []).slice().sort((a, b) => rankIndex(ranks, a.rank) - rankIndex(ranks, b.rank));
 
   const move = useMutation({
     mutationFn: ({ id, dir }: { id: string; dir: "promote" | "demote" }) =>
@@ -123,7 +126,7 @@ function Dashboard({ password, onLock }: { password: string; onLock: () => void 
     onSuccess: (m, v) => {
       qc.invalidateQueries({ queryKey: ["members"] });
       qc.invalidateQueries({ queryKey: ["court-state"] });
-      toast.success(`${m.name} has been ${v.dir}d to ${RANK_META[m.rank].label}.`);
+      toast.success(`${m.name} has been ${v.dir}d to ${rankInfo(ranks, m.rank).label}.`);
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -163,8 +166,8 @@ function Dashboard({ password, onLock }: { password: string; onLock: () => void 
         {isPending && <p className="p-6 mono-code text-[10px] text-platinum">Loading roster…</p>}
         {isError && <p className="p-6 font-heading text-xl italic text-platinum">The roster could not be retrieved.</p>}
         {members.map((m) => {
-          const idx = LADDER.indexOf(m.rank);
-          const isIT = m.rank === "it";
+          const idx = ranks.findIndex((r) => r.key === m.rank);
+          const isIT = m.rank === IT_RANK;
           const busy = move.isPending && move.variables?.id === m.id;
           return (
             <div
@@ -178,7 +181,7 @@ function Dashboard({ password, onLock }: { password: string; onLock: () => void 
               </div>
               <div className="flex items-center gap-2">
                 <span className={cn("mono-code text-[10px]", isIT ? "text-[#00E5FF]" : "text-gold")} data-testid={`admin-rank-${m.id}`}>
-                  {RANK_META[m.rank].label}
+                  {rankInfo(ranks, m.rank).label}
                 </span>
                 {m.protected && (
                   <span className={cn("inline-flex items-center gap-1 border px-1.5 py-0.5", locked(m) ? "border-gold text-gold-bright" : "border-[#E06C75] text-[#E06C75]")} data-testid={`admin-lock-${m.id}`}>
@@ -206,7 +209,7 @@ function Dashboard({ password, onLock }: { password: string; onLock: () => void 
                     </button>
                     <button
                       type="button"
-                      disabled={busy || idx === LADDER.length - 1}
+                      disabled={busy || idx === ranks.length - 1}
                       onClick={() => move.mutate({ id: m.id, dir: "demote" })}
                       data-testid={`admin-demote-${m.id}`}
                       className="inline-flex items-center gap-1.5 border border-platinum/30 px-3 py-2 mono-code text-[9px] text-platinum transition-[border-color,background-color] duration-300 hover:border-platinum hover:bg-platinum/10 disabled:opacity-30"

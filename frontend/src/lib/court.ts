@@ -2,12 +2,24 @@ import { useQuery } from "@tanstack/react-query";
 import { ApiError, apiGet } from "@/lib/api";
 
 // Hand-written mirrors of backend/models/court.py — keep in sync.
-export type Rank = "emperor" | "king" | "prince" | "disciple" | "geeker" | "jester" | "it";
+export const IT_RANK = "it";
+export const EMPEROR = "emperor";
+
+export interface RankDef {
+  id: string;
+  key: string;
+  label: string;
+  plural: string;
+  abbr: string;
+  title: string;
+  duties: string;
+  order: number;
+}
 
 export interface Member {
   id: string;
   name: string;
-  rank: Rank;
+  rank: string;
   title: string;
   duties: string;
   loyalty_status: string;
@@ -33,16 +45,64 @@ export interface OkOut {
   ok: boolean;
 }
 
-export const LADDER: Rank[] = ["emperor", "king", "prince", "disciple", "geeker", "jester"];
+export interface RankCreateIn {
+  code: string;
+  label: string;
+  plural?: string;
+  abbr?: string;
+  title?: string;
+  duties?: string;
+  position: number;
+}
 
-export const RANK_META: Record<Rank, { label: string; plural: string; code: string; numeral: string }> = {
-  emperor: { label: "Emperor", plural: "The Emperor", code: "RNK-I · IMP", numeral: "I" },
-  king: { label: "King", plural: "The Crown", code: "RNK-II · REX", numeral: "II" },
-  prince: { label: "Prince", plural: "The Heirs", code: "RNK-III · PRN", numeral: "III" },
-  disciple: { label: "Disciple", plural: "The Clergy", code: "RNK-IV · DSC", numeral: "IV" },
-  geeker: { label: "Geeker", plural: "The Geekers", code: "RNK-V · GKR", numeral: "V" },
-  jester: { label: "Jester", plural: "The Jesters", code: "RNK-VI · JST", numeral: "VI" },
-  it: { label: "IT Guy", plural: "Systems", code: "SYS-∞ · ROOT", numeral: "∞" },
+export interface RankUpdateIn {
+  code: string;
+  label?: string;
+  plural?: string;
+  abbr?: string;
+  title?: string;
+  duties?: string;
+}
+
+const ROMAN: [number, string][] = [
+  [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"],
+];
+export function toRoman(n: number): string {
+  let out = "";
+  let rest = n;
+  for (const [v, s] of ROMAN) {
+    while (rest >= v) {
+      out += s;
+      rest -= v;
+    }
+  }
+  return out;
+}
+
+export interface RankInfo {
+  label: string;
+  plural: string;
+  code: string;
+  numeral: string;
+}
+
+const IT_INFO: RankInfo = { label: "IT Guy", plural: "Systems", code: "SYS-∞ · ROOT", numeral: "∞" };
+
+/** `ranks` is top-first, as returned by GET /api/ranks. */
+export function rankInfo(ranks: RankDef[], key: string): RankInfo {
+  if (key === IT_RANK) return IT_INFO;
+  const i = ranks.findIndex((r) => r.key === key);
+  if (i < 0) return { label: key, plural: key, code: "RNK-?", numeral: "?" };
+  const r = ranks[i];
+  const numeral = toRoman(i + 1);
+  return { label: r.label, plural: r.plural, code: `RNK-${numeral} · ${r.abbr}`, numeral };
+}
+
+/** Sort index for a rank key (top-first; IT after the ladder's top tiers, unknown last). */
+export const rankIndex = (ranks: RankDef[], key: string) => {
+  if (key === IT_RANK) return ranks.length - 0.5;
+  const i = ranks.findIndex((r) => r.key === key);
+  return i < 0 ? ranks.length + 1 : i;
 };
 
 export const decreeUrl = (id: string) => `/api/members/${id}/decree.pdf`;
@@ -61,6 +121,9 @@ export function errorMessage(err: unknown, fallback = "The Court encountered an 
 
 export const useMembers = () =>
   useQuery({ queryKey: ["members"], queryFn: () => apiGet<Member[]>("/members"), retry: false });
+
+export const useRanks = () =>
+  useQuery({ queryKey: ["ranks"], queryFn: () => apiGet<RankDef[]>("/ranks"), retry: false });
 
 export const useCourtState = () =>
   useQuery({ queryKey: ["court-state"], queryFn: () => apiGet<CourtState>("/court/state"), retry: false });

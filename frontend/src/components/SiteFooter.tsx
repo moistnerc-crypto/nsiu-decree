@@ -1,8 +1,13 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import CouncilGate from "@/components/CouncilGate";
 import Crest from "@/components/Crest";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { NAV_LINKS } from "@/components/SiteNav";
 
 export default function SiteFooter() {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
   return (
     <footer className="border-t border-gold/20 py-20" data-testid="site-footer">
       <div className="mx-auto grid max-w-7xl gap-14 px-6 md:grid-cols-[1.4fr_1fr_1fr] lg:px-10">
@@ -28,6 +33,14 @@ export default function SiteFooter() {
           <p className="text-xs text-platinum/60">
             A satirical institution. Any resemblance to an actual secret society is regrettable and entirely coincidental.
           </p>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            data-testid="footer-council-button"
+            className="mt-4 inline-flex items-center gap-3 border border-gold px-5 py-3 mono-code text-[10px] text-gold-bright transition-[background-color,color,box-shadow] duration-500 hover:bg-gold hover:text-obsidian hover:shadow-[0_0_30px_rgba(197,160,89,0.25)]"
+          >
+            High Council Chancellery
+          </button>
         </div>
       </div>
       <div className="mx-auto mt-16 flex max-w-7xl items-center justify-between border-t border-gold/10 px-6 pt-6 lg:px-10">
@@ -40,6 +53,18 @@ export default function SiteFooter() {
           Chancery
         </Link>
       </div>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md rounded-none border border-gold/40 bg-obsidian/95 p-10 backdrop-blur-2xl sm:max-w-md" data-testid="council-dialog">
+          <DialogTitle className="sr-only">High Council Chancellery</DialogTitle>
+          <Crest detailed={false} className="mx-auto mb-6 h-16 w-16" />
+          <CouncilGate
+            onUnlock={() => {
+              setOpen(false);
+              navigate("/council");
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </footer>
   );
 }

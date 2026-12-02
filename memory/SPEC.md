@@ -13,3 +13,15 @@ Ladder: jester < geeker < disciple < prince < king < emperor. Emperor protected 
 
 ## Auth
 Admin password: `ADMIN` (exact, all-caps). Stored in sessionStorage on the client and sent in each admin request body. Footer link "Chancery" → /admin.
+
+## Dynamic ranks (v2)
+- `ranks` collection: id, key (stable slug, unique), label, plural (tier heading), abbr (rank code), title (member title), duties, order (higher = top). Seeded from the 6 defaults on startup if empty. GET /api/ranks → top-first. "it" is not a rank (off-ladder special).
+- New registrations enter at the lowest rank. Rank code display = `RNK-<roman index> · <abbr>`.
+
+## High Council Chancellery (access code `122310`)
+- Footer gold button "HIGH COUNCIL CHANCELLERY" → modal access code → /council page (code kept in sessionStorage).
+- POST /api/council/verify {code} · POST /api/council/members/{id}/promote|demote {code} (bypasses Emperor lock + single-emperor rule)
+- POST /api/council/ranks {code,label,plural?,abbr?,title?,duties?,position} (position = index in top-first list)
+- PATCH /api/council/ranks/{key} {code, fields…} — renames; members still carrying old title/duties follow
+- POST /api/council/ranks/{key}/delete {code} — holders move one rung down (up if it was lowest); last rank cannot be deleted.
+- Member `protected` = currently in the `emperor` rank key.
