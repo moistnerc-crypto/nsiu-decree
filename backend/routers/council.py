@@ -2,12 +2,13 @@
 
 import re
 import uuid
+from datetime import datetime, time, timezone
 
 from fastapi import APIRouter, HTTPException
 
 from lib.db import db
-from models.court import IT_RANK, CodeIn, Member, OkOut, RankCreateIn, RankDef, RankUpdateIn
-from routers.court import ladder, move_member
+from models.court import IT_RANK, CodeIn, Member, MemberUpdateIn, OkOut, RankCreateIn, RankDef, RankUpdateIn
+from routers.court import get_member, ladder, move_member
 
 router = APIRouter(prefix="/council")
 
@@ -48,6 +49,20 @@ async def council_promote(member_id: str, body: CodeIn):
 async def council_demote(member_id: str, body: CodeIn):
     _check(body.code)
     return await move_member(member_id, -1, override=True)
+
+
+@router.patch("/members/{member_id}", response_model=Member)
+async def council_edit_member(member_id: str, body: MemberUpdateIn):
+    _check(body.code)
+    await get_member(member_id)
+    fields: dict = {}
+    if body.name is not None and body.name.strip():
+        fields["name"] = body.name.strip()
+    if body.joined_at is not None:
+        fields["joined_at"] = datetime.combine(body.joined_at, time(12, 0), tzinfo=timezone.utc)
+    if fields:
+        await db.members.update_one({"id": member_id}, {"$set": fields})
+    return await get_member(member_id)
 
 
 @router.post("/ranks", response_model=list[RankDef])

@@ -1,7 +1,7 @@
 """Pydantic models for the NSIU court. Mirrored by hand in frontend/src/lib/court.ts."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from pydantic import BaseModel, EmailStr, Field
@@ -81,3 +81,9 @@ class RankUpdateIn(BaseModel):
     abbr: Optional[str] = Field(default=None, max_length=6)
     title: Optional[str] = Field(default=None, max_length=80)
     duties: Optional[str] = Field(default=None, max_length=400)
+
+
+class MemberUpdateIn(BaseModel):
+    code: str
+    name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    joined_at: Optional[date] = None  # YYYY-MM-DD

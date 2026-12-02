@@ -25,3 +25,5 @@ Admin password: `ADMIN` (exact, all-caps). Stored in sessionStorage on the clien
 - PATCH /api/council/ranks/{key} {code, fields…} — renames; members still carrying old title/duties follow
 - POST /api/council/ranks/{key}/delete {code} — holders move one rung down (up if it was lowest); last rank cannot be deleted.
 - Member `protected` = currently in the `emperor` rank key.
+- PATCH /api/council/members/{id} {code, name?, joined_at? (YYYY-MM-DD, stored 12:00 UTC)} — Council edits member name / join date.
+- Council rank registry has an "Establish New Rank" button with a position picker (plus inline "Insert rank here" slots).

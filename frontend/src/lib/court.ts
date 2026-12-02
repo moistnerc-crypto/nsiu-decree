@@ -64,6 +64,12 @@ export interface RankUpdateIn {
   duties?: string;
 }
 
+export interface MemberUpdateIn {
+  code: string;
+  name?: string;
+  joined_at?: string; // YYYY-MM-DD
+}
+
 const ROMAN: [number, string][] = [
   [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"],
 ];

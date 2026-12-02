@@ -1,21 +1,24 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, ArrowUp, LogOut, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, LogOut, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import CouncilGate, { COUNCIL_KEY } from "@/components/CouncilGate";
 import Crest from "@/components/Crest";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiPatch, apiPost } from "@/lib/api";
 import {
   IT_RANK,
   errorMessage,
+  formatDate,
   rankIndex,
   rankInfo,
   useMembers,
   useRanks,
   type Member,
+  type MemberUpdateIn,
   type RankCreateIn,
   type RankDef,
   type RankUpdateIn,
@@ -41,18 +44,22 @@ function RankForm({
   onSubmit,
   onCancel,
   testPrefix,
+  positions,
 }: {
   initial: RankFields;
   submitLabel: string;
   busy: boolean;
-  onSubmit: (f: RankFields) => void;
+  onSubmit: (f: RankFields, position: number) => void;
   onCancel: () => void;
   testPrefix: string;
+  positions?: { value: string; label: string }[];
 }) {
   const [f, setF] = useState<RankFields>(initial);
+  const [pos, setPos] = useState(positions?.[positions.length - 1]?.value ?? "0");
+  const posLabel = Object.fromEntries((positions ?? []).map((p) => [p.value, p.label]));
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit(f);
+    onSubmit(f, Number(pos));
   };
   const field = (k: keyof RankFields, label: string, placeholder: string, max: number) => (
     <label className="block">
@@ -69,6 +76,23 @@ function RankForm({
   );
   return (
     <form onSubmit={submit} className="grid gap-5 border border-gold/40 bg-gold/[0.04] p-6 md:grid-cols-2" data-testid={`${testPrefix}-form`}>
+      {positions && (
+        <label className="block md:col-span-2">
+          <span className="mono-code text-[9px] text-platinum">Place in the Hierarchy</span>
+          <Select value={pos} onValueChange={(v: string) => setPos(v)}>
+            <SelectTrigger className="mt-1 w-full rounded-none border-gold/30 bg-transparent text-ivory" data-testid={`${testPrefix}-position-select`}>
+              <SelectValue>{(v) => posLabel[v as string]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {positions.map((p) => (
+                <SelectItem key={p.value} value={p.value} data-testid={`${testPrefix}-position-${p.value}`}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+      )}
       {field("label", "Rank Name", "e.g. Archduke", 40)}
       {field("plural", "Tier Heading", "e.g. The Archdukes", 60)}
       {field("title", "Member Title", "e.g. Archduke of the Realm", 80)}
@@ -128,6 +152,11 @@ function InsertSlot({ position, active, onOpen }: { position: number; active: bo
 function RankRegistry({ code, ranks, members }: { code: string; ranks: RankDef[]; members: Member[] }) {
   const qc = useQueryClient();
   const [insertAt, setInsertAt] = useState<number | null>(null);
+  const [topAdd, setTopAdd] = useState(false);
+  const positions = [
+    { value: "0", label: "At the very top (above all ranks)" },
+    ...ranks.map((r, i) => ({ value: String(i + 1), label: `Directly below ${r.label}` })),
+  ];
   const [editing, setEditing] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
@@ -140,6 +169,7 @@ function RankRegistry({ code, ranks, members }: { code: string; ranks: RankDef[]
     onSuccess: (list, v) => {
       refresh(list);
       setInsertAt(null);
+      setTopAdd(false);
       toast.success(`The rank of ${v.label} has been established.`);
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -172,7 +202,7 @@ function RankRegistry({ code, ranks, members }: { code: string; ranks: RankDef[]
           busy={create.isPending}
           testPrefix="council-new-rank"
           onCancel={() => setInsertAt(null)}
-          onSubmit={(f) => create.mutate({ code, position: pos, ...f })}
+          onSubmit={(f) => create.mutate({ code, ...f, position: pos })}
         />
       </div>
     );
@@ -184,8 +214,34 @@ function RankRegistry({ code, ranks, members }: { code: string; ranks: RankDef[]
           <p className="mono-code text-[10px] text-gold">Article I · Rank Registry</p>
           <h2 className="mt-2 font-heading text-3xl text-ivory">The Order of Precedence</h2>
         </div>
-        <span className="mono-code text-[9px] text-platinum">{ranks.length} ranks</span>
+        <div className="flex items-center gap-5">
+          <span className="mono-code text-[9px] text-platinum">{ranks.length} ranks</span>
+          <button
+            type="button"
+            onClick={() => {
+              setTopAdd(true);
+              setInsertAt(null);
+            }}
+            data-testid="council-add-rank-button"
+            className="inline-flex items-center gap-2 border border-gold bg-gold px-5 py-3 mono-code text-[10px] text-obsidian transition-[background-color,box-shadow] duration-300 hover:bg-gold-bright hover:shadow-[0_0_25px_rgba(197,160,89,0.3)]"
+          >
+            <Plus className="h-3.5 w-3.5" /> Establish New Rank
+          </button>
+        </div>
       </div>
+      {topAdd && (
+        <div className="py-4">
+          <RankForm
+            initial={EMPTY}
+            submitLabel="Establish Rank"
+            busy={create.isPending}
+            testPrefix="council-add-rank"
+            positions={positions}
+            onCancel={() => setTopAdd(false)}
+            onSubmit={(f, position) => create.mutate({ code, ...f, position })}
+          />
+        </div>
+      )}
       <InsertSlot position={0} active={insertAt === 0} onOpen={setInsertAt} />
       {addForm(0)}
       {ranks.map((r, i) => {
@@ -288,6 +344,25 @@ function Roster({ code, ranks, members }: { code: string; ranks: RankDef[]; memb
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ name: "", joined_at: "" });
+  const edit = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: MemberUpdateIn }) => apiPatch<Member>(`/council/members/${id}`, body),
+    onSuccess: (m) => {
+      qc.invalidateQueries({ queryKey: ["members"] });
+      setEditing(null);
+      toast.success(`The records of ${m.name} have been amended.`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const startEdit = (m: Member) => {
+    setEditing(m.id);
+    setDraft({ name: m.name, joined_at: m.joined_at.slice(0, 10) });
+  };
+  const saveEdit = (e: FormEvent, id: string) => {
+    e.preventDefault();
+    edit.mutate({ id, body: { code, name: draft.name, joined_at: draft.joined_at || undefined } });
+  };
   const sorted = members.slice().sort((a, b) => rankIndex(ranks, a.rank) - rankIndex(ranks, b.rank));
   return (
     <section className="mt-16" data-testid="council-roster">
@@ -305,10 +380,67 @@ function Roster({ code, ranks, members }: { code: string; ranks: RankDef[]; memb
             className="grid grid-cols-1 items-center gap-4 border-b border-gold/10 px-2 py-5 transition-colors duration-300 hover:bg-gold/[0.03] md:grid-cols-[1.4fr_1fr_auto]"
             data-testid={`council-row-${m.id}`}
           >
-            <div>
-              <p className="font-heading text-2xl text-ivory">{m.name}</p>
-              <p className="font-mono text-[10px] tracking-[0.15em] text-platinum">{m.decree_no}</p>
-            </div>
+            {editing === m.id ? (
+              <form onSubmit={(e) => saveEdit(e, m.id)} className="flex flex-wrap items-end gap-3 md:col-span-3" data-testid={`council-edit-member-form-${m.id}`}>
+                <label className="block min-w-[180px] flex-1">
+                  <span className="mono-code text-[9px] text-platinum">Name</span>
+                  <Input
+                    value={draft.name}
+                    maxLength={80}
+                    required
+                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                    className={inputCls}
+                    data-testid={`council-edit-member-name-${m.id}`}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mono-code text-[9px] text-platinum">Date Joined</span>
+                  <Input
+                    type="date"
+                    value={draft.joined_at}
+                    onChange={(e) => setDraft({ ...draft, joined_at: e.target.value })}
+                    className={`${inputCls} [color-scheme:dark]`}
+                    data-testid={`council-edit-member-date-${m.id}`}
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={edit.isPending || !draft.name.trim()}
+                  aria-label="Save"
+                  data-testid={`council-save-member-${m.id}`}
+                  className="border border-gold bg-gold p-2 text-obsidian transition-colors duration-300 hover:bg-gold-bright disabled:opacity-40"
+                >
+                  <Check className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Cancel"
+                  onClick={() => setEditing(null)}
+                  data-testid={`council-cancel-member-${m.id}`}
+                  className="border border-platinum/30 p-2 text-platinum hover:text-ivory"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </form>
+            ) : (
+              <div className="flex items-start gap-3">
+                <div>
+                  <p className="font-heading text-2xl text-ivory" data-testid={`council-member-name-${m.id}`}>{m.name}</p>
+                  <p className="font-mono text-[10px] tracking-[0.15em] text-platinum">
+                    {m.decree_no} · <span data-testid={`council-member-joined-${m.id}`}>Joined {formatDate(m.joined_at)}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => startEdit(m)}
+                  aria-label={`Edit ${m.name}`}
+                  data-testid={`council-edit-member-${m.id}`}
+                  className="mt-1 border border-gold/30 p-1.5 text-gold transition-colors duration-300 hover:border-gold hover:bg-gold/10"
+                >
+                  <Pencil className="h-3 w-3" />
+                </button>
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <span className={cn("mono-code text-[10px]", isIT ? "text-[#00E5FF]" : "text-gold")} data-testid={`council-rank-${m.id}`}>
                 {rankInfo(ranks, m.rank).label}
