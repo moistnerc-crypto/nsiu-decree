@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, LogOut, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import CouncilGate, { COUNCIL_KEY } from "@/components/CouncilGate";
+import { AccountsPanel, DirectivesPanel, GazettePanel, LoyaltyControl, PollsPanel } from "@/components/council/Panels";
 import Crest from "@/components/Crest";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -377,11 +378,11 @@ function Roster({ code, ranks, members }: { code: string; ranks: RankDef[]; memb
         return (
           <div
             key={m.id}
-            className="grid grid-cols-1 items-center gap-4 border-b border-gold/10 px-2 py-5 transition-colors duration-300 hover:bg-gold/[0.03] md:grid-cols-[1.4fr_1fr_auto]"
+            className="grid grid-cols-1 items-center gap-4 border-b border-gold/10 px-2 py-5 transition-colors duration-300 hover:bg-gold/[0.03] md:grid-cols-[1.3fr_0.8fr_auto_auto]"
             data-testid={`council-row-${m.id}`}
           >
             {editing === m.id ? (
-              <form onSubmit={(e) => saveEdit(e, m.id)} className="flex flex-wrap items-end gap-3 md:col-span-3" data-testid={`council-edit-member-form-${m.id}`}>
+              <form onSubmit={(e) => saveEdit(e, m.id)} className="flex flex-wrap items-end gap-3 md:col-span-4" data-testid={`council-edit-member-form-${m.id}`}>
                 <label className="block min-w-[180px] flex-1">
                   <span className="mono-code text-[9px] text-platinum">Name</span>
                   <Input
@@ -452,6 +453,7 @@ function Roster({ code, ranks, members }: { code: string; ranks: RankDef[]; memb
                 </span>
               )}
             </div>
+            <LoyaltyControl key={`${m.id}-${m.loyalty_score}`} code={code} member={m} />
             <div className="flex items-center gap-2">
               {isIT ? (
                 <span className="mono-code text-[9px] text-[#00E5FF]/70">Outside the ladder</span>
@@ -542,6 +544,10 @@ export default function Council() {
 
         <RankRegistry code={code} ranks={r} members={m} />
         <Roster code={code} ranks={r} members={m} />
+        <DirectivesPanel code={code} />
+        <AccountsPanel code={code} />
+        <GazettePanel code={code} />
+        <PollsPanel code={code} />
       </div>
     </div>
   );

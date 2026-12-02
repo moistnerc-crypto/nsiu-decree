@@ -1,14 +1,32 @@
 """High Council Chancellery: unrestricted executive overrides (access code 122310)."""
 
 import re
+import secrets
 import uuid
 from datetime import datetime, time, timezone
 
 from fastapi import APIRouter, HTTPException
 
 from lib.db import db
-from models.court import IT_RANK, CodeIn, Member, MemberUpdateIn, OkOut, RankCreateIn, RankDef, RankUpdateIn
-from routers.court import get_member, ladder, move_member
+from lib.clearance import DIRECTIVE_BONUS, clamp
+from models.court import (
+    IT_RANK,
+    CodeIn,
+    CouncilMember,
+    Directive,
+    Dispatch,
+    DispatchIn,
+    Member,
+    MemberUpdateIn,
+    OkOut,
+    Poll,
+    PollIn,
+    RankCreateIn,
+    RankDef,
+    RankUpdateIn,
+)
+from routers.court import _member, get_member, ladder, move_member
+from routers.gazette import add_dispatch, create_poll, poll_out
 
 router = APIRouter(prefix="/council")
 
@@ -60,6 +78,8 @@ async def council_edit_member(member_id: str, body: MemberUpdateIn):
         fields["name"] = body.name.strip()
     if body.joined_at is not None:
         fields["joined_at"] = datetime.combine(body.joined_at, time(12, 0), tzinfo=timezone.utc)
+    if body.loyalty_score is not None:
+        fields["loyalty_score"] = clamp(body.loyalty_score)
     if fields:
         await db.members.update_one({"id": member_id}, {"$set": fields})
     return await get_member(member_id)
@@ -124,3 +144,115 @@ async def delete_rank(key: str, body: CodeIn):
     remaining = [r for r in bottom_first if r.key != key]
     await _renumber(list(reversed(remaining)))
     return list(reversed(await ladder()))
+
+
+# --- Accounts: claim codes ---
+def _council_member(doc: dict) -> CouncilMember:
+    return CouncilMember(**_member(doc).model_dump(), claim_code=doc.get("claim_code"), email=doc.get("email"))
+
+
+@router.post("/members/list", response_model=list[CouncilMember])
+async def council_members(body: CodeIn):
+    _check(body.code)
+    docs = await db.members.find().sort("joined_at", 1).to_list(5000)
+    return [_council_member(d) for d in docs]
+
+
+@router.post("/members/{member_id}/claim-code", response_model=CouncilMember)
+async def issue_claim_code(member_id: str, body: CodeIn):
+    _check(body.code)
+    doc = await db.members.find_one({"id": member_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="No such member of the Court.")
+    if doc.get("user_id"):
+        raise HTTPException(status_code=409, detail="This profile is already bound to an account. Unbind it first.")
+    code = "NSIU-" + "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
+    await db.members.update_one({"id": member_id}, {"$set": {"claim_code": code}})
+    return _council_member(await db.members.find_one({"id": member_id}))
+
+
+@router.post("/members/{member_id}/unlink", response_model=CouncilMember)
+async def unlink_account(member_id: str, body: CodeIn):
+    _check(body.code)
+    await get_member(member_id)
+    await db.members.update_one({"id": member_id}, {"$unset": {"user_id": "", "email": ""}})
+    return _council_member(await db.members.find_one({"id": member_id}))
+
+
+# --- Directive proofs ---
+@router.post("/directives/list", response_model=list[Directive])
+async def list_directives(body: CodeIn):
+    _check(body.code)
+    docs = await db.directives.find({}, {"_id": 0}).sort("created_at", -1).to_list(300)
+    return [Directive(**d) for d in docs]
+
+
+async def _decide(directive_id: str, status: str) -> Directive:
+    d = await db.directives.find_one({"id": directive_id}, {"_id": 0})
+    if not d:
+        raise HTTPException(status_code=404, detail="No such directive proof.")
+    if d["status"] != "pending":
+        raise HTTPException(status_code=409, detail="This proof has already been judged.")
+    await db.directives.update_one({"id": directive_id}, {"$set": {"status": status}})
+    if status == "approved":
+        m = await db.members.find_one({"id": d["member_id"]})
+        if m:
+            await db.members.update_one({"id": m["id"]}, {"$set": {"loyalty_score": clamp(m.get("loyalty_score", 0) + DIRECTIVE_BONUS)}})
+    return Directive(**{**d, "status": status})
+
+
+@router.post("/directives/{directive_id}/approve", response_model=Directive)
+async def approve_directive(directive_id: str, body: CodeIn):
+    _check(body.code)
+    return await _decide(directive_id, "approved")
+
+
+@router.post("/directives/{directive_id}/reject", response_model=Directive)
+async def reject_directive(directive_id: str, body: CodeIn):
+    _check(body.code)
+    return await _decide(directive_id, "rejected")
+
+
+# --- Imperial Gazette ---
+@router.post("/gazette", response_model=Dispatch)
+async def publish_dispatch(body: DispatchIn):
+    _check(body.code)
+    return await add_dispatch(headline=body.headline.strip(), summary=body.summary.strip(), date=body.date.isoformat())
+
+
+@router.post("/gazette/{dispatch_id}/delete", response_model=OkOut)
+async def delete_dispatch(dispatch_id: str, body: CodeIn):
+    _check(body.code)
+    res = await db.dispatches.delete_one({"id": dispatch_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="No such dispatch.")
+    return OkOut(ok=True)
+
+
+# --- Council polls ---
+@router.post("/polls", response_model=Poll)
+async def council_create_poll(body: PollIn):
+    _check(body.code)
+    opts = [o for o in body.options if o.strip()]
+    if len(opts) < 2:
+        raise HTTPException(status_code=400, detail="A poll requires at least two answers.")
+    return poll_out(await create_poll(body.question, opts))
+
+
+@router.post("/polls/{poll_id}/toggle", response_model=Poll)
+async def toggle_poll(poll_id: str, body: CodeIn):
+    _check(body.code)
+    doc = await db.polls.find_one({"id": poll_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="No such poll.")
+    await db.polls.update_one({"id": poll_id}, {"$set": {"open": not doc.get("open")}})
+    return poll_out(await db.polls.find_one({"id": poll_id}))
+
+
+@router.post("/polls/{poll_id}/delete", response_model=OkOut)
+async def delete_poll(poll_id: str, body: CodeIn):
+    _check(body.code)
+    res = await db.polls.delete_one({"id": poll_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="No such poll.")
+    return OkOut(ok=True)

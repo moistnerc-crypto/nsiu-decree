@@ -2,8 +2,17 @@
 
 from datetime import timezone
 
-from fastapi import APIRouter, HTTPException
+import os
+
+import requests
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
+
+try:
+    from backend.clerk_auth import require_user
+except ModuleNotFoundError:
+    from clerk_auth import require_user
 
 from lib.db import db
 from lib.decree_pdf import render_decree
@@ -83,9 +92,14 @@ async def ladder() -> list[RankDef]:
     return [RankDef(**d) for d in docs]
 
 
+PRIVATE_FIELDS = ("_id", "email", "user_id", "claim_code", "last_pledge_at", "last_pardon_at")
+
+
 def _member(doc: dict) -> Member:
-    doc.pop("_id", None)
-    doc.pop("email", None)
+    doc = dict(doc)
+    doc["claimed"] = bool(doc.get("user_id"))
+    for f in PRIVATE_FIELDS:
+        doc.pop(f, None)
     if doc.get("joined_at") and doc["joined_at"].tzinfo is None:
         doc["joined_at"] = doc["joined_at"].replace(tzinfo=timezone.utc)
     return Member(**doc)
@@ -152,11 +166,25 @@ async def court_state():
     return CourtState(emperor_resigned=await _resigned(), member_count=await db.members.count_documents({}))
 
 
+def _clerk_email(user_id: str) -> str:
+    r = requests.get(f"https://api.clerk.com/v1/users/{user_id}", timeout=10,
+                     headers={"Authorization": f"Bearer {os.environ['CLERK_SECRET_KEY']}", "User-Agent": "nsiu-app"})
+    r.raise_for_status()
+    data = r.json()
+    primary = data.get("primary_email_address_id")
+    for e in data.get("email_addresses", []):
+        if e.get("id") == primary:
+            return e["email_address"].lower()
+    emails = data.get("email_addresses") or []
+    return emails[0]["email_address"].lower() if emails else ""
+
+
 @router.post("/members/register", response_model=Member)
-async def register(body: RegisterIn):
-    email = body.email.lower()
-    if await db.members.find_one({"email": email}):
-        raise HTTPException(status_code=409, detail="This email has already pledged loyalty to the Court.")
+async def register(body: RegisterIn, user: dict = Depends(require_user)):
+    """Signed-in visitors swear in as the lowest rank; their Google account becomes their login."""
+    if await db.members.find_one({"user_id": user["user_id"]}):
+        raise HTTPException(status_code=409, detail="Your account has already pledged loyalty to the Court.")
+    email = await run_in_threadpool(_clerk_email, user["user_id"])
     ranks = await ladder()
     if not ranks:
         raise HTTPException(status_code=503, detail="The Court has no ranks. Consult the High Council.")
@@ -165,8 +193,8 @@ async def register(body: RegisterIn):
     m = Member(name=body.name.strip(), rank=bottom.key, title=bottom.title, duties=bottom.duties,
                loyalty_status="Probationary", loyalty_score=50.0, pledge=body.pledge.strip(),
                decree_no=f"DECREE-NSIU-{n:04d}")
-    await db.members.insert_one({**m.model_dump(), "email": email})
-    return m
+    await db.members.insert_one({**m.model_dump(), "email": email, "user_id": user["user_id"]})
+    return await get_member(m.id)
 
 
 @router.get("/members/{member_id}/decree.pdf")

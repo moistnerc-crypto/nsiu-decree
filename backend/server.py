@@ -19,6 +19,13 @@ load_dotenv(ROOT_DIR / '.env')
 from lib.db import client, db, ensure_indexes
 from routers.court import router as court_router, seed_court
 from routers.council import router as council_router
+from routers.gazette import router as gazette_router, seed_gazette
+from routers.me import router as me_router
+
+try:  # launched as `backend.server` (the default)
+    from backend.clerk_auth import clerk_router, require_user
+except ModuleNotFoundError:  # launched from inside backend/ as `server`
+    from clerk_auth import clerk_router, require_user
 
 
 # Startup runs before the yield, shutdown after it. Add your own setup/teardown here.
@@ -26,6 +33,7 @@ from routers.council import router as council_router
 async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
     await seed_court()
+    await seed_gazette()
     yield
     app.state.index_task.cancel()  # stop a build still running before its client closes
     with suppress(asyncio.CancelledError):
@@ -68,9 +76,12 @@ async def get_status_checks():
 
 api_router.include_router(court_router)
 api_router.include_router(council_router)
+api_router.include_router(gazette_router)
+api_router.include_router(me_router)
 
 # Include the router in the main app
 app.include_router(api_router)
+app.include_router(clerk_router)  # /api/clerk/config and /api/__clerk/*
 
 app.add_middleware(
     CORSMiddleware,

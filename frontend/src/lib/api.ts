@@ -18,11 +18,23 @@ export class ApiError extends Error {
 
 type JsonBody = unknown;
 
+interface ClerkGlobal {
+  session?: { getToken: () => Promise<string | null> } | null;
+}
+
+// Emergent-managed Clerk: attach the signed-in member's session token when one exists.
+async function authHeader(): Promise<Record<string, string>> {
+  const clerk = (window as unknown as { Clerk?: ClerkGlobal }).Clerk;
+  const token = await clerk?.session?.getToken().catch(() => null);
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 async function request<T>(method: string, path: string, body?: JsonBody): Promise<T> {
-  // Auth rides the httpOnly session cookie automatically — never add auth headers here.
+  const headers: Record<string, string> = await authHeader();
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(`${BASE}${path}`, {
     method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 

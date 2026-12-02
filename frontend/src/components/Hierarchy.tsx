@@ -1,5 +1,7 @@
 import { Lock, ShieldAlert } from "lucide-react";
+import LoyaltyBar from "@/components/LoyaltyBar";
 import Reveal, { SectionLabel } from "@/components/Reveal";
+import { useMe } from "@/lib/me";
 import { EMPEROR, IT_RANK, rankInfo, useCourtState, useMembers, useRanks, type Member, type RankDef } from "@/lib/court";
 import { cn } from "@/lib/utils";
 
@@ -9,7 +11,15 @@ interface Props {
 
 const JESTER_LIMIT = 30;
 
-function MemberCard({ m, onSelect, large }: { m: Member; onSelect: (m: Member) => void; large?: boolean }) {
+function YouBadge() {
+  return (
+    <span className="mono-code absolute -top-3 left-5 border border-gold bg-gold px-2 py-0.5 text-[8px] text-obsidian" data-testid="hierarchy-you-badge">
+      You
+    </span>
+  );
+}
+
+function MemberCard({ m, onSelect, large, mine }: { m: Member; onSelect: (m: Member) => void; large?: boolean; mine?: boolean }) {
   return (
     <button
       type="button"
@@ -18,12 +28,16 @@ function MemberCard({ m, onSelect, large }: { m: Member; onSelect: (m: Member) =
       className={cn(
         "group relative flex min-w-[220px] flex-1 flex-col items-start border bg-panel/60 text-left transition-[border-color,transform,box-shadow] duration-500 hover:-translate-y-1 hover:border-gold/70 hover:shadow-[0_0_30px_rgba(197,160,89,0.14)]",
         large ? "border-gold/50 p-8" : "border-gold/20 p-6",
+        mine && "border-gold shadow-[0_0_40px_rgba(197,160,89,0.22)] ring-1 ring-gold/60",
       )}
     >
+      {mine && <YouBadge />}
       <span className="mono-code text-[9px] text-platinum">{m.decree_no}</span>
       <span className={cn("mt-3 font-heading leading-none text-ivory", large ? "text-5xl" : "text-3xl")}>{m.name}</span>
       <span className="mt-2 font-heading text-base italic text-gold-bright">{m.title}</span>
-      <span className="mt-5 flex w-full items-center justify-between gap-4">
+      {m.motto && <span className="mt-2 font-heading text-sm italic text-platinum">“{m.motto}”</span>}
+      <LoyaltyBar score={m.loyalty_score} compact className="mt-5" testId={`hierarchy-loyalty-${m.id}`} />
+      <span className="mt-4 flex w-full items-center justify-between gap-4">
         <span className="mono-code text-[9px] text-platinum">Loyalty · {m.loyalty_status}</span>
         <span className="mono-code text-[9px] text-gold opacity-0 transition-opacity duration-300 group-hover:opacity-100">Open Dossier →</span>
       </span>
@@ -48,9 +62,10 @@ interface TierProps {
   members: Member[];
   onSelect: (m: Member) => void;
   resigned: boolean;
+  myId?: string;
 }
 
-function TierRow({ rank, ranks, isTop, isBottom, members, onSelect, resigned }: TierProps) {
+function TierRow({ rank, ranks, isTop, isBottom, members, onSelect, resigned, myId }: TierProps) {
   const meta = rankInfo(ranks, rank.key);
   const shown = isBottom ? members.slice(0, JESTER_LIMIT) : members;
   return (
@@ -77,9 +92,14 @@ function TierRow({ rank, ranks, isTop, isBottom, members, onSelect, resigned }: 
                   type="button"
                   onClick={() => onSelect(m)}
                   data-testid={`hierarchy-member-${m.id}`}
-                  className="border border-gold/20 px-4 py-2.5 text-sm text-ivory transition-[border-color,background-color,color] duration-300 hover:border-gold/70 hover:bg-gold/10 hover:text-gold-bright"
+                  className={cn(
+                    "relative w-[230px] border border-gold/20 px-4 pb-3 pt-3 text-left text-sm text-ivory transition-[border-color,background-color,color] duration-300 hover:border-gold/70 hover:bg-gold/10 hover:text-gold-bright",
+                    m.id === myId && "border-gold ring-1 ring-gold/60",
+                  )}
                 >
-                  {m.name}
+                  {m.id === myId && <YouBadge />}
+                  <span className="block truncate">{m.name}</span>
+                  <LoyaltyBar score={m.loyalty_score} compact className="mt-2" testId={`hierarchy-loyalty-${m.id}`} />
                 </button>
               ))}
               {members.length > JESTER_LIMIT && (
@@ -101,7 +121,7 @@ function TierRow({ rank, ranks, isTop, isBottom, members, onSelect, resigned }: 
         ) : (
           <div className="flex flex-wrap gap-5">
             {members.map((m) => (
-              <MemberCard key={m.id} m={m} onSelect={onSelect} large={isTop} />
+              <MemberCard key={m.id} m={m} onSelect={onSelect} large={isTop} mine={m.id === myId} />
             ))}
           </div>
         )}
@@ -110,7 +130,7 @@ function TierRow({ rank, ranks, isTop, isBottom, members, onSelect, resigned }: 
   );
 }
 
-function ClassifiedBox({ it, onSelect }: { it: Member[]; onSelect: (m: Member) => void }) {
+function ClassifiedBox({ it, onSelect, myId }: { it: Member[]; onSelect: (m: Member) => void; myId?: string }) {
   return (
     <div className="relative overflow-hidden border border-cyan-400/30 bg-[#0B1015] p-6 font-mono" data-testid="it-classified-box">
       <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(0,255,102,0.03)_0px,rgba(0,255,102,0.03)_1px,transparent_1px,transparent_3px)]" />
@@ -130,10 +150,23 @@ function ClassifiedBox({ it, onSelect }: { it: Member[]; onSelect: (m: Member) =
           type="button"
           onClick={() => onSelect(m)}
           data-testid={`hierarchy-member-${m.id}`}
-          className="relative mt-3 block w-full border border-[#00FF66]/25 p-4 text-left transition-[border-color,background-color] duration-300 hover:border-[#00FF66]/70 hover:bg-[#00FF66]/5"
+          className={cn(
+            "relative mt-3 block w-full border border-[#00FF66]/25 p-4 text-left transition-[border-color,background-color] duration-300 hover:border-[#00FF66]/70 hover:bg-[#00FF66]/5",
+            m.id === myId && "border-[#00FF66] ring-1 ring-[#00FF66]/60",
+          )}
         >
+          {m.id === myId && <span className="absolute right-3 top-3 border border-[#00FF66] px-1.5 text-[9px] uppercase tracking-[0.2em] text-[#00FF66]" data-testid="hierarchy-you-badge">You</span>}
           <span className="block text-xl text-[#00FF66]">{m.name}</span>
           <span className="mt-1 block text-[11px] uppercase tracking-[0.18em] text-[#FFB000]">System Architect &amp; Root Access</span>
+          <span className="mt-4 block">
+            <span className="flex justify-between text-[10px] uppercase tracking-[0.2em] text-[#88B090]">
+              <span>Loyalty Index</span>
+              <span className="text-[#00FF66]">{Math.round(m.loyalty_score)}%</span>
+            </span>
+            <span className="mt-1.5 block h-[3px] bg-[#00FF66]/10">
+              <span className="block h-full bg-[#00FF66]" style={{ width: `${m.loyalty_score}%` }} />
+            </span>
+          </span>
           <span className="mt-4 block text-[10px] uppercase tracking-[0.2em] text-[#88B090]">
             Clearance: Ω-ROOT · Status: <span className="text-[#00FF66]">Online</span>
             <span className="ml-1 inline-block h-3 w-1.5 translate-y-0.5 animate-blink bg-[#00FF66]" />
@@ -154,6 +187,8 @@ export default function Hierarchy({ onSelect }: Props) {
   const { data, isError, isPending } = useMembers();
   const { data: state } = useCourtState();
   const { data: rankData, isError: ranksError } = useRanks();
+  const { me } = useMe();
+  const myId = me?.member?.id;
   const members = !isError && data ? data : [];
   const ranks = !ranksError && rankData ? rankData : [];
   const byRank = (key: string) => members.filter((m) => m.rank === key);
@@ -195,13 +230,14 @@ export default function Hierarchy({ onSelect }: Props) {
                     members={byRank(r.key)}
                     onSelect={onSelect}
                     resigned={!!state?.emperor_resigned}
+                    myId={myId}
                   />
                 </Reveal>
               ))}
           </div>
           <Reveal delay={0.2}>
             <div className="lg:sticky lg:top-28">
-              <ClassifiedBox it={byRank(IT_RANK)} onSelect={onSelect} />
+              <ClassifiedBox it={byRank(IT_RANK)} onSelect={onSelect} myId={myId} />
             </div>
           </Reveal>
         </div>

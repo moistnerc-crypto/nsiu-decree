@@ -27,3 +27,15 @@ Admin password: `ADMIN` (exact, all-caps). Stored in sessionStorage on the clien
 - Member `protected` = currently in the `emperor` rank key.
 - PATCH /api/council/members/{id} {code, name?, joined_at? (YYYY-MM-DD, stored 12:00 UTC)} — Council edits member name / join date.
 - Council rank registry has an "Establish New Rank" button with a position picker (plus inline "Insert rank here" slots).
+
+## v3 — Member accounts, loyalty, clearance, Gazette
+- Auth: Emergent-managed Clerk, **Google sign-in only** (/sign-in, /sign-up). Backend `clerk_auth.require_user`; frontend api.ts attaches `window.Clerk.session.getToken()` as Bearer.
+- members gain: user_id (private), email (private), claim_code (private), last_pledge_at/last_pardon_at (private), motto, claimed (public bool).
+- Join flow: signed out → "Create Your Court Login" (Google) → POST /api/members/register {name (Court Name), pledge} (auth) → lowest rank, 50% loyalty. One member per account.
+- Leaders claim: Council issues one-time code (POST /api/council/members/{id}/claim-code) → member signs in → POST /api/me/claim {claim_code}. Unbind via /council/members/{id}/unlink. Council list with codes: POST /api/council/members/list.
+- /api/me (GET) → {member, next_pledge_at, next_pardon_at, directives, voted_polls}; POST /me/pledge (+2, 24h, 429), PUT /me/motto (≥25%, 403), POST /me/directives {note, dispatch_id?} (pending → Council approve +10 / reject; max 5 pending), POST /me/pardon {target_id} (≥75%, target <40% → 40%, 1/day, auto Gazette dispatch), POST /me/polls/{id}/vote {option_id} (≥50%, once).
+- Clearance tiers 0–24 Uninitiated, 25–49 Sworn (motto), 50–74 Trusted (vote), 75–89 Confidant (pardon), 90–100 Inner Circle (co-author Gazette — display only).
+- Loyalty bar: gold ≥75, platinum 40–74, crimson <40 + "Under Scrutiny".
+- Gazette: dispatches {id, number DISPATCH-NNNN, date, headline, summary}; GET /api/gazette; Council POST /council/gazette, /council/gazette/{id}/delete. Seeded 3 entries.
+- Polls: GET /api/polls; Council POST /council/polls {question, options[]}, /toggle, /delete. Seeded 1 poll.
+- Council loyalty: PATCH /council/members/{id} {loyalty_score 0–100}. Directives queue: POST /council/directives/list, /{id}/approve|reject.

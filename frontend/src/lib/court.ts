@@ -25,6 +25,8 @@ export interface Member {
   loyalty_status: string;
   loyalty_score: number;
   pledge: string;
+  motto: string;
+  claimed: boolean;
   decree_no: string;
   protected: boolean;
   joined_at: string;
@@ -32,9 +34,86 @@ export interface Member {
 
 export interface RegisterIn {
   name: string;
-  email: string;
   pledge: string;
 }
+
+export interface Directive {
+  id: string;
+  member_id: string;
+  member_name: string;
+  dispatch_id: string | null;
+  dispatch_headline: string;
+  note: string;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+}
+
+export interface MeOut {
+  member: Member | null;
+  next_pledge_at: string | null;
+  next_pardon_at: string | null;
+  directives: Directive[];
+  voted_polls: string[];
+}
+
+export interface Dispatch {
+  id: string;
+  number: string;
+  date: string;
+  headline: string;
+  summary: string;
+  created_at: string;
+}
+
+export interface PollOption {
+  id: string;
+  label: string;
+  votes: number;
+}
+
+export interface Poll {
+  id: string;
+  question: string;
+  options: PollOption[];
+  open: boolean;
+  total_votes: number;
+  created_at: string;
+}
+
+export interface CouncilMember extends Member {
+  claim_code: string | null;
+  email: string | null;
+}
+
+// Mirrors backend/lib/clearance.py
+export const MOTTO_MIN = 25;
+export const VOTE_MIN = 50;
+export const PARDON_MIN = 75;
+export const GAZETTE_MIN = 90;
+export const SCRUTINY_BELOW = 40;
+
+export interface ClearanceTier {
+  min: number;
+  max: number;
+  name: string;
+  code: string;
+  abilities: string[];
+  blurb: string;
+}
+
+export const CLEARANCE_TIERS: ClearanceTier[] = [
+  { min: 0, max: 24, name: "Uninitiated", code: "CLR-0", abilities: ["Daily Pledge of Fealty", "Submit Directive proofs"], blurb: "Present. Observed. Not yet trusted with a pen." },
+  { min: 25, max: 49, name: "Sworn", code: "CLR-I", abilities: ["Set a personal motto"], blurb: "Permitted to have opinions, provided they fit on one line." },
+  { min: 50, max: 74, name: "Trusted", code: "CLR-II", abilities: ["Vote in Council polls"], blurb: "Your voice now counts, approximately." },
+  { min: 75, max: 89, name: "Confidant", code: "CLR-III", abilities: ["Issue a Royal Pardon (one per day)"], blurb: "Entrusted with mercy, which is to be rationed." },
+  { min: 90, max: 100, name: "Inner Circle", code: "CLR-IV", abilities: ["Co-author Gazette dispatches"], blurb: "Privy to the secret that there is no secret." },
+];
+
+export const tierFor = (score: number) =>
+  [...CLEARANCE_TIERS].reverse().find((t) => score >= t.min) ?? CLEARANCE_TIERS[0];
+
+export const unlockedAbilities = (score: number) =>
+  CLEARANCE_TIERS.filter((t) => score >= t.min).flatMap((t) => t.abilities);
 
 export interface CourtState {
   emperor_resigned: boolean;
@@ -130,6 +209,12 @@ export const useMembers = () =>
 
 export const useRanks = () =>
   useQuery({ queryKey: ["ranks"], queryFn: () => apiGet<RankDef[]>("/ranks"), retry: false });
+
+export const useGazette = () =>
+  useQuery({ queryKey: ["gazette"], queryFn: () => apiGet<Dispatch[]>("/gazette"), retry: false });
+
+export const usePolls = () =>
+  useQuery({ queryKey: ["polls"], queryFn: () => apiGet<Poll[]>("/polls"), retry: false });
 
 export const useCourtState = () =>
   useQuery({ queryKey: ["court-state"], queryFn: () => apiGet<CourtState>("/court/state"), retry: false });

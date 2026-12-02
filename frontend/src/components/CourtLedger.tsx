@@ -34,7 +34,7 @@ export default function CourtLedger({ onSelect }: { onSelect: (m: Member) => voi
     <section id="ledger" className="relative scroll-mt-20 border-t border-gold/15 py-32 lg:py-44" data-testid="ledger-section">
       <div className="mx-auto max-w-7xl px-6 lg:px-10">
         <Reveal>
-          <SectionLabel numeral="III">Court Ledger</SectionLabel>
+          <SectionLabel numeral="IV">Court Ledger</SectionLabel>
           <h2 className="mt-8 font-heading text-5xl font-light leading-[1.02] tracking-tight text-ivory lg:text-7xl">
             The Public <span className="italic gold-text">Register</span>
           </h2>

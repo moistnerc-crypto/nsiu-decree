@@ -22,12 +22,28 @@ INDEXES: dict[str, list[IndexModel]] = {
     "members": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("email", ASCENDING)], name="email"),
+        IndexModel([("user_id", ASCENDING)], name="user_id", sparse=True),
+        IndexModel([("claim_code", ASCENDING)], name="claim_code", sparse=True),
         IndexModel([("rank", ASCENDING)], name="rank"),
         IndexModel([("joined_at", ASCENDING)], name="joined_at"),
     ],
     "ranks": [
         IndexModel([("key", ASCENDING)], name="key", unique=True),
         IndexModel([("order", ASCENDING)], name="order"),
+    ],
+    "dispatches": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("date", DESCENDING), ("seq", DESCENDING)], name="date_seq"),
+    ],
+    "directives": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("member_id", ASCENDING), ("created_at", DESCENDING)], name="member_created"),
+        IndexModel([("created_at", DESCENDING)], name="created"),
+    ],
+    "polls": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("ballots.member_id", ASCENDING)], name="ballot_member"),
+        IndexModel([("created_at", DESCENDING)], name="created"),
     ],
     "court_state": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
 }
